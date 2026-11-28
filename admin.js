@@ -2,11 +2,30 @@
 //const API_BASE_URL = 'http://localhost:3001/api';
 
 // Configuración
-// ✅ CORRECCIÓN: Definición de la URL base con lógica de entorno
-const IS_LOCAL = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
-const API_BASE_URL = IS_LOCAL
-    ? 'http://localhost:3001/api' 
-    : 'https://tienda-rompopes-backend-production.up.railway.app/api';
+// La URL del backend viene de la variable VITE_API_URL (archivo .env.production / .env.development)
+const API_BASE_URL = (import.meta.env.VITE_API_URL || 'http://localhost:3001') + '/api';
+
+// Escapa texto para no ejecutar HTML/JS que venga de los clientes (evita XSS)
+function esc(value) {
+    return String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+// fetch que siempre manda el token del admin; si el token venció, vuelve al login
+async function authFetch(url, options = {}) {
+    const token = localStorage.getItem('adminToken');
+    if (!token) { window.location.href = 'index.html'; throw new Error('Sin token'); }
+    const response = await fetch(url, {
+        ...options,
+        headers: { ...(options.headers || {}), 'Authorization': `Bearer ${token}` }
+    });
+    if (response.status === 401 || response.status === 403) {
+        localStorage.removeItem('adminToken');
+        localStorage.removeItem('adminAuthenticated');
+        window.location.href = 'index.html';
+        throw new Error('Sesión vencida');
+    }
+    return response;
+}
 
 let currentPage = 1;
 let currentStatusFilter = '';
@@ -45,6 +64,7 @@ function logout() {
     if (confirm('¿Estás seguro de que deseas cerrar sesión?')) {
         // Elimina el estado de la sesión
         localStorage.removeItem('adminAuthenticated');
+        localStorage.removeItem('adminToken');
         
         // Redirige a la página de inicio de sesión, que ahora es index.html
         window.location.href = 'index.html';
@@ -174,10 +194,10 @@ async function loadDashboard() {
         console.log("Cargando dashboard...");
         
         const [statsResponse, productsResponse, weeklySalesResponse] = await Promise.all([
-            fetch(`${API_BASE_URL}/orders/stats`),
-            fetch(`${API_BASE_URL}/orders/top-products`),
+            authFetch(`${API_BASE_URL}/orders/stats`),
+            authFetch(`${API_BASE_URL}/orders/top-products`),
             // ✅ Obtener los datos de ventas semanales con el offset actual
-            fetch(`${API_BASE_URL}/orders/weekly-sales?week_offset=${currentWeekOffset}`).catch(error => {
+            authFetch(`${API_BASE_URL}/orders/weekly-sales?week_offset=${currentWeekOffset}`).catch(error => {
                 console.error("Error fetching weekly sales:", error);
                 return { ok: false };
             })
@@ -746,7 +766,7 @@ async function loadOrders(page = 1, status = '') {
         url.searchParams.append('limit', 10);
         if (status) url.searchParams.append('status', status);
         
-        const response = await fetch(url);
+        const response = await authFetch(url);
         if (!response.ok) throw new Error('Error cargando pedidos');
         
         const data = await response.json();
@@ -779,8 +799,8 @@ function renderOrdersTable(orders) {
         row.innerHTML = `
             <td>${order.id}</td>
             <td>
-                <div><strong>${order.customer_name}</strong></div>
-                <div>${order.customer_email}</div>
+                <div><strong>${esc(order.customer_name)}</strong></div>
+                <div>${esc(order.customer_email)}</div>
             </td>
             <td>${order.items.length} producto(s)</td>
             <td>$${order.total}</td>
@@ -841,7 +861,7 @@ async function loadProducts() {
         }
 
         // 2. Hacer la petición con el encabezado de autorización
-        const response = await fetch(`${API_BASE_URL}/admin/products`, {
+        const response = await authFetch(`${API_BASE_URL}/admin/products`, {
             headers: {
                 'Authorization': `Bearer ${token}` // <-- ¡ESTO ES LO QUE FALTA!
             }
@@ -875,7 +895,7 @@ async function loadCustomers() {
         }
 
         // 2. Hacer la petición con el encabezado de autorización
-        const response = await fetch(`${API_BASE_URL}/admin/customers`, {
+        const response = await authFetch(`${API_BASE_URL}/admin/customers`, {
             headers: {
                 'Authorization': `Bearer ${token}` // <-- ¡ESTO ES LO QUE FALTA!
             }
@@ -910,7 +930,7 @@ function renderProductsGrid(products) {
     productsGrid.innerHTML = products.map(product => `
         <div class="product-card">
             <div class="product-header">
-                <h3>${product.name}</h3>
+                <h3>${esc(product.name)}</h3>
                 <span class="product-price">$${product.price}</span>
             </div>
             <div class="product-stats">
@@ -925,9 +945,9 @@ function renderProductsGrid(products) {
             </div>
             <div class="product-footer">
                 <div class="progress-bar">
-                    <div class="progress-fill" style="width: ${Math.min((product.sold_count / product.stock) * 100, 100)}%"></div>
+                    <div class="progress-fill" style="width: ${(product.stock > 0 ? Math.min((product.sold_count / product.stock) * 100, 100) : 0)}%"></div>
                 </div>
-                <span class="sales-ratio">${Math.round((product.sold_count / product.stock) * 100)}% vendido</span>
+                <span class="sales-ratio">${(product.stock > 0 ? Math.round((product.sold_count / product.stock) * 100) : 0)}% vendido</span>
             </div>
         </div>
     `).join('');
@@ -951,9 +971,9 @@ function viewCustomer(email) {
                 <div class="modal-body">
                     <div class="customer-detail-section">
                         <h3>Información Personal</h3>
-                        <p><strong>Nombre:</strong> ${customer.name}</p>
-                        <p><strong>Email:</strong> ${customer.email}</p>
-                        <p><strong>Teléfono:</strong> ${customer.phone || 'No proporcionado'}</p>
+                        <p><strong>Nombre:</strong> ${esc(customer.name)}</p>
+                        <p><strong>Email:</strong> ${esc(customer.email)}</p>
+                        <p><strong>Teléfono:</strong> ${esc(customer.phone || 'No proporcionado')}</p>
                     </div>
                     
                     <div class="customer-detail-section">
@@ -965,8 +985,8 @@ function viewCustomer(email) {
                     
                     <div class="customer-detail-section">
                         <h3>Acciones</h3>
-                        <button class="btn btn-primary view-orders-btn" data-email="${customer.email}">Ver historial de pedidos</button>
-                        <button class="btn contact-btn" data-email="${customer.email}">Contactar cliente</button>
+                        <button class="btn btn-primary view-orders-btn" data-email="${esc(customer.email)}">Ver historial de pedidos</button>
+                        <button class="btn contact-btn" data-email="${esc(customer.email)}">Contactar cliente</button>
                     </div>
                 </div>
             </div>
@@ -1027,13 +1047,13 @@ function renderCustomersTable(customers) {
     
     customersTableBody.innerHTML = customers.map(customer => `
         <tr>
-            <td>${customer.name}</td>
-            <td>${customer.email}</td>
-            <td>${customer.phone || 'No proporcionado'}</td>
+            <td>${esc(customer.name)}</td>
+            <td>${esc(customer.email)}</td>
+            <td>${esc(customer.phone || 'No proporcionado')}</td>
             <td>${customer.order_count}</td>
             <td>$${customer.total_spent || 0}</td>
             <td>
-                <button class="btn btn-sm btn-view" data-email="${customer.email}">
+                <button class="btn btn-sm btn-view" data-email="${esc(customer.email)}">
                     <i class='bx bx-show'></i> Ver
                 </button>
             </td>
@@ -1044,7 +1064,7 @@ function renderCustomersTable(customers) {
 // Modal de Detalles de Pedido
 async function showOrderDetails(orderId) {
     try {
-        const response = await fetch(`${API_BASE_URL}/orders/${orderId}`);
+        const response = await authFetch(`${API_BASE_URL}/orders/${orderId}`);
         if (!response.ok) throw new Error('Error cargando detalles del pedido');
         
         const order = await response.json();
@@ -1055,16 +1075,16 @@ async function showOrderDetails(orderId) {
         
         // Información del cliente
         document.getElementById('customer-details').innerHTML = `
-            <p><strong>Nombre:</strong> ${order.customer_name}</p>
-            <p><strong>Email:</strong> ${order.customer_email}</p>
-            <p><strong>Teléfono:</strong> ${order.customer_phone}</p>
-            <p><strong>Dirección:</strong> ${order.customer_address}, ${order.customer_city}, ${order.customer_postal_code}</p>
+            <p><strong>Nombre:</strong> ${esc(order.customer_name)}</p>
+            <p><strong>Email:</strong> ${esc(order.customer_email)}</p>
+            <p><strong>Teléfono:</strong> ${esc(order.customer_phone)}</p>
+            <p><strong>Dirección:</strong> ${esc(order.customer_address)}, ${esc(order.customer_city)}, ${esc(order.customer_postal_code)}</p>
         `;
         
         // Productos del pedido
         const itemsHtml = order.items.map(item => `
             <div class="order-item-detail">
-                <p><strong>${item.quantity}x ${item.name}</strong> - $${item.price} c/u</p>
+                <p><strong>${esc(item.quantity)}x ${esc(item.name)}</strong> - $${item.price} c/u</p>
                 <p>Subtotal: $${(item.price * item.quantity).toFixed(2)}</p>
             </div>
         `).join('');
@@ -1086,7 +1106,7 @@ async function updateOrderStatus() {
     try {
         const newStatus = orderStatusSelect.value;
         
-        const response = await fetch(`${API_BASE_URL}/orders/${currentOrderId}/status`, {
+        const response = await authFetch(`${API_BASE_URL}/orders/${currentOrderId}/status`, {
             method: 'PUT',
             headers: {
                 'Content-Type': 'application/json'
