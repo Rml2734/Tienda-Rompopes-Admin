@@ -31,6 +31,7 @@ let currentPage = 1;
 let currentStatusFilter = '';
 let ordersData = [];
 let currentOrderId = null;
+let currentOrder = null;
 let customersData = [];
 let currentWeekOffset = 0; // ← Agrega esta variable
 
@@ -786,7 +787,7 @@ function renderOrdersTable(orders) {
     if (orders.length === 0) {
         ordersTableBody.innerHTML = `
             <tr>
-                <td colspan="7" style="text-align: center; padding: 2rem;">
+                <td colspan="8" style="text-align: center; padding: 2rem;">
                     No hay pedidos para mostrar
                 </td>
             </tr>
@@ -805,8 +806,14 @@ function renderOrdersTable(orders) {
             <td>${order.items.length} producto(s)</td>
             <td>$${order.total}</td>
             <td>
-                <span class="status-badge status-${order.status}">
+                <span class="status-badge status-${esc(order.status)}">
                     ${getStatusText(order.status)}
+                </span>
+            </td>
+            <td>
+                <span class="pay-method">${esc(getPaymentMethodText(order.payment_method))}</span>
+                <span class="pay-badge pay-${order.payment_status === 'paid' ? 'paid' : 'pending'}">
+                    ${order.payment_status === 'paid' ? 'Pagado' : 'Pago pendiente'}
                 </span>
             </td>
             <td>${new Date(order.created_at).toLocaleDateString()}</td>
@@ -827,6 +834,11 @@ function renderOrdersTable(orders) {
             showOrderDetails(orderId);
         });
     });
+}
+
+function getPaymentMethodText(method) {
+    const map = { 'sinpe': 'SINPE Móvil', 'cash': 'Contra entrega', 'credit-card': 'Tarjeta' };
+    return map[method] || method;
 }
 
 function getStatusText(status) {
@@ -1069,6 +1081,7 @@ async function showOrderDetails(orderId) {
         
         const order = await response.json();
         currentOrderId = orderId;
+        currentOrder = order;
         
         // Actualizar modal con datos del pedido
         document.getElementById('modal-order-id').textContent = orderId;
@@ -1091,6 +1104,9 @@ async function showOrderDetails(orderId) {
         
         document.getElementById('order-items-details').innerHTML = itemsHtml;
         
+        // Pago
+        renderPaymentSection(order);
+
         // Estado actual
         orderStatusSelect.value = order.status;
         
@@ -1134,7 +1150,146 @@ async function updateOrderStatus() {
 }
 
 // Event Listeners
+// ===== Pago del pedido =====
+function renderPaymentSection(order) {
+    const paid = order.payment_status === 'paid';
+    document.getElementById('payment-details').innerHTML =
+        `<strong>${esc(getPaymentMethodText(order.payment_method))}</strong> · ` +
+        `<span class="pay-badge pay-${paid ? 'paid' : 'pending'}">${paid ? 'Pagado' : 'Pago pendiente'}</span>`;
+    document.getElementById('payment-msg').textContent = '';
+
+    const btn = document.getElementById('toggle-payment-btn');
+    if (order.payment_method === 'credit-card') {
+        btn.style.display = 'none'; // la tarjeta ya se cobró en línea
+    } else {
+        btn.style.display = 'inline-block';
+        btn.textContent = paid ? 'Marcar como pendiente' : 'Confirmar pago recibido';
+    }
+}
+
+async function togglePayment() {
+    if (!currentOrder) return;
+    const msg = document.getElementById('payment-msg');
+    const next = currentOrder.payment_status === 'paid' ? 'pending' : 'paid';
+    try {
+        const response = await authFetch(`${API_BASE_URL}/orders/${currentOrderId}/payment-status`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ payment_status: next })
+        });
+        if (!response.ok) throw new Error('Error actualizando el pago');
+        const updated = await response.json();
+        currentOrder.payment_status = updated.payment_status;
+        renderPaymentSection(currentOrder);
+        msg.className = 'form-msg ok';
+        msg.textContent = next === 'paid' ? 'Pago confirmado. Se avisó al cliente por correo.' : 'Pago marcado como pendiente.';
+        loadOrders(currentPage, currentStatusFilter);
+    } catch (error) {
+        console.error('Error:', error);
+        msg.className = 'form-msg error';
+        msg.textContent = 'No se pudo actualizar el pago.';
+    }
+}
+
+// ===== Configuración y cambio de contraseña =====
+function setMsg(element, text, ok) {
+    element.textContent = text;
+    element.className = 'form-msg ' + (ok ? 'ok' : 'error');
+}
+
+async function openSettings() {
+    const modal = document.getElementById('settings-modal');
+    const msg = document.getElementById('settings-msg');
+    setMsg(msg, '', true);
+    setMsg(document.getElementById('password-msg'), '', true);
+    document.getElementById('password-form').reset();
+    modal.classList.add('show');
+    try {
+        const response = await authFetch(`${API_BASE_URL}/admin/settings`);
+        if (!response.ok) throw new Error('No se pudo cargar');
+        const s = await response.json();
+        document.getElementById('set-business-name').value = s.business_name || '';
+        document.getElementById('set-notify-email').value = s.notify_email || '';
+        document.getElementById('set-sinpe-number').value = s.sinpe_number || '';
+        document.getElementById('set-sinpe-name').value = s.sinpe_name || '';
+        document.getElementById('set-whatsapp').value = s.whatsapp || '';
+        document.getElementById('set-crc-rate').value = s.crc_rate || '';
+    } catch (error) {
+        console.error('Error:', error);
+        setMsg(msg, 'No se pudo cargar la configuración.', false);
+    }
+}
+
+async function saveSettings(e) {
+    e.preventDefault();
+    const msg = document.getElementById('settings-msg');
+    try {
+        const response = await authFetch(`${API_BASE_URL}/admin/settings`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                business_name: document.getElementById('set-business-name').value,
+                notify_email: document.getElementById('set-notify-email').value,
+                sinpe_number: document.getElementById('set-sinpe-number').value,
+                sinpe_name: document.getElementById('set-sinpe-name').value,
+                whatsapp: document.getElementById('set-whatsapp').value,
+                crc_rate: document.getElementById('set-crc-rate').value
+            })
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(data.error || 'No se pudo guardar.');
+        // Mostramos los valores ya normalizados por el servidor
+        const s = data.settings || {};
+        document.getElementById('set-sinpe-number').value = s.sinpe_number || '';
+        document.getElementById('set-whatsapp').value = s.whatsapp || '';
+        document.getElementById('set-crc-rate').value = s.crc_rate || '';
+        setMsg(msg, 'Cambios guardados.', true);
+    } catch (error) {
+        setMsg(msg, error.message, false);
+    }
+}
+
+async function changePassword(e) {
+    e.preventDefault();
+    const msg = document.getElementById('password-msg');
+    const current = document.getElementById('pw-current').value;
+    const next = document.getElementById('pw-new').value;
+    const repeat = document.getElementById('pw-repeat').value;
+
+    if (next !== repeat) {
+        setMsg(msg, 'La contraseña nueva y su repetición no coinciden.', false);
+        return;
+    }
+    try {
+        const response = await authFetch(`${API_BASE_URL}/admin/change-password`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ currentPassword: current, newPassword: next })
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(data.error || 'No se pudo cambiar la contraseña.');
+
+        alert('Contraseña cambiada. Iniciá sesión de nuevo con la contraseña nueva.');
+        localStorage.removeItem('adminAuthenticated');
+        localStorage.removeItem('adminToken');
+        window.location.href = 'index.html';
+    } catch (error) {
+        setMsg(msg, error.message, false);
+    }
+}
+
+function setupSettingsListeners() {
+    const modal = document.getElementById('settings-modal');
+    document.getElementById('settings-btn').addEventListener('click', openSettings);
+    document.getElementById('close-settings').addEventListener('click', () => modal.classList.remove('show'));
+    modal.addEventListener('click', (e) => { if (e.target === modal) modal.classList.remove('show'); });
+    document.getElementById('settings-form').addEventListener('submit', saveSettings);
+    document.getElementById('password-form').addEventListener('submit', changePassword);
+    document.getElementById('toggle-payment-btn').addEventListener('click', togglePayment);
+}
+
 function setupEventListeners() {
+    setupSettingsListeners();
 
     // Toggle del tema
     themeToggle.addEventListener('click', toggleTheme);

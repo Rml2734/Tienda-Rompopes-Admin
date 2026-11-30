@@ -20,6 +20,9 @@
             <i class="bx bx-moon"></i> <span class="theme-text">Modo Noche</span>
           </button>
           <a href="/" class="btn btn-primary"><i class="bx bx-home"></i> Volver a la Tienda</a>
+          <button id="settings-btn" class="btn btn-primary">
+            <i class="bx bx-cog"></i> Configuración
+          </button>
           <button id="logout-btn" class="btn btn-danger">
             <i class="bx bx-log-out"></i> Cerrar Sesión
           </button>
@@ -157,6 +160,7 @@
                     <th>Productos</th>
                     <th>Total</th>
                     <th>Estado</th>
+                    <th>Pago</th>
                     <th>Fecha</th>
                     <th>Acciones</th>
                   </tr>
@@ -211,6 +215,13 @@
           </div>
 
           <div class="order-detail-section">
+            <h3>Pago</h3>
+            <p id="payment-details"></p>
+            <button id="toggle-payment-btn" class="btn btn-primary" style="display: none;"></button>
+            <p id="payment-msg" class="form-msg"></p>
+          </div>
+
+          <div class="order-detail-section">
             <h3>Estado del Pedido</h3>
             <select id="order-status-select">
               <option value="pending">Pendiente</option>
@@ -223,6 +234,73 @@
               Actualizar Estado
             </button>
           </div>
+        </div>
+      </div>
+    </div>
+
+
+    <div class="modal" id="settings-modal">
+      <div class="modal-content settings-modal">
+        <div class="modal-header">
+          <h2><i class="bx bx-cog"></i> Configuración</h2>
+          <button class="close-modal" id="close-settings">&times;</button>
+        </div>
+        <div class="modal-body">
+          <form id="settings-form" class="settings-form" autocomplete="off">
+            <h3>Datos del negocio y pagos</h3>
+
+            <div class="form-group">
+              <label for="set-business-name">Nombre del negocio</label>
+              <input type="text" id="set-business-name" maxlength="80" required />
+            </div>
+            <div class="form-group">
+              <label for="set-notify-email">Correo donde llegan los pedidos</label>
+              <input type="email" id="set-notify-email" maxlength="150" required />
+              <small>Aquí te avisamos de cada pedido nuevo, mensaje de contacto y suscriptor.</small>
+            </div>
+            <div class="form-group">
+              <label for="set-sinpe-number">Número de SINPE Móvil</label>
+              <input type="tel" id="set-sinpe-number" placeholder="8 dígitos, ej. 86205459" maxlength="12" />
+              <small>Si lo dejás vacío, la tienda no ofrece SINPE Móvil.</small>
+            </div>
+            <div class="form-group">
+              <label for="set-sinpe-name">Nombre a quien está el SINPE</label>
+              <input type="text" id="set-sinpe-name" maxlength="80" />
+            </div>
+            <div class="form-group">
+              <label for="set-whatsapp">WhatsApp (para recibir comprobantes)</label>
+              <input type="tel" id="set-whatsapp" placeholder="ej. 86205459" maxlength="20" />
+            </div>
+            <div class="form-group">
+              <label for="set-crc-rate">Tipo de cambio (colones por dólar, opcional)</label>
+              <input type="text" id="set-crc-rate" placeholder="ej. 510" maxlength="8" />
+              <small>Si lo ponés, al cliente se le muestra el monto aproximado en colones.</small>
+            </div>
+
+            <p id="settings-msg" class="form-msg"></p>
+            <button type="submit" class="btn btn-primary">Guardar cambios</button>
+          </form>
+
+          <hr class="settings-divider" />
+
+          <form id="password-form" class="settings-form" autocomplete="off">
+            <h3>Cambiar contraseña</h3>
+            <div class="form-group">
+              <label for="pw-current">Contraseña actual</label>
+              <input type="password" id="pw-current" autocomplete="current-password" required />
+            </div>
+            <div class="form-group">
+              <label for="pw-new">Contraseña nueva</label>
+              <input type="password" id="pw-new" autocomplete="new-password" minlength="10" maxlength="72" required />
+              <small>Mínimo 10 caracteres, con letras y números.</small>
+            </div>
+            <div class="form-group">
+              <label for="pw-repeat">Repetir contraseña nueva</label>
+              <input type="password" id="pw-repeat" autocomplete="new-password" required />
+            </div>
+            <p id="password-msg" class="form-msg"></p>
+            <button type="submit" class="btn btn-danger">Cambiar contraseña</button>
+          </form>
         </div>
       </div>
     </div>

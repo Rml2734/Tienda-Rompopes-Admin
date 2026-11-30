@@ -1101,3 +1101,34 @@ canvas {
 }
 
 /**/
+
+
+/* ===== Configuración y pagos (agregado) ===== */
+.settings-modal { max-width: 560px; }
+.settings-form h3 { margin: 0 0 1rem; color: var(--primary); }
+.settings-form .form-group { margin-bottom: 1rem; display: flex; flex-direction: column; gap: 0.3rem; }
+.settings-form label { font-weight: 600; color: var(--text-primary); }
+.settings-form input {
+  padding: 0.6rem 0.8rem;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  font-size: 0.95rem;
+}
+.settings-form input:focus { outline: 2px solid var(--primary); border-color: var(--primary); }
+.settings-form small { color: var(--text-secondary); font-size: 0.8rem; }
+.settings-divider { border: none; border-top: 1px solid var(--border-color); margin: 1.5rem 0; }
+.form-msg { min-height: 1.2rem; margin: 0.5rem 0; font-weight: 600; }
+.form-msg.ok { color: var(--success); }
+.form-msg.error { color: var(--danger); }
+.pay-badge {
+  display: inline-block;
+  padding: 0.3rem 0.7rem;
+  border-radius: 20px;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+.pay-paid { background: #d5f5e3; color: #1e8449; border: 1px solid #2ecc71; }
+.pay-pending { background: #ffeaa7; color: #d35400; border: 1px solid #f39c12; }
+.pay-method { display: block; font-size: 0.75rem; color: var(--text-secondary); margin-bottom: 0.25rem; }
