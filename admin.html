@@ -171,8 +171,28 @@
           </section>
 
           <section id="products" class="section">
-            <h2>Gestión de Productos</h2>
-            <div class="products-grid" id="products-grid"></div>
+            <div class="section-head">
+              <h2>Gestión de Productos</h2>
+              <button id="new-product-btn" class="btn btn-primary">
+                <i class="bx bx-plus"></i> Nuevo producto
+              </button>
+            </div>
+            <div class="customers-table-container">
+              <table class="customers-table">
+                <thead>
+                  <tr>
+                    <th>Foto</th>
+                    <th>Producto</th>
+                    <th>Precio</th>
+                    <th>Stock</th>
+                    <th>Vendidos</th>
+                    <th>En la tienda</th>
+                    <th>Acciones</th>
+                  </tr>
+                </thead>
+                <tbody id="products-table-body"></tbody>
+              </table>
+            </div>
           </section>
 
           <section id="customers" class="section">
@@ -300,6 +320,54 @@
             </div>
             <p id="password-msg" class="form-msg"></p>
             <button type="submit" class="btn btn-danger">Cambiar contraseña</button>
+          </form>
+        </div>
+      </div>
+    </div>
+
+
+    <div class="modal" id="product-modal">
+      <div class="modal-content settings-modal">
+        <div class="modal-header">
+          <h2 id="product-modal-title">Nuevo producto</h2>
+          <button class="close-modal" id="close-product">&times;</button>
+        </div>
+        <div class="modal-body">
+          <form id="product-form" class="settings-form" autocomplete="off">
+            <div class="form-group">
+              <label for="pf-name">Nombre</label>
+              <input type="text" id="pf-name" maxlength="100" required />
+            </div>
+            <div class="form-group">
+              <label for="pf-description">Descripción</label>
+              <textarea id="pf-description" rows="3" maxlength="500"></textarea>
+            </div>
+            <div class="form-group">
+              <label for="pf-price">Precio (en dólares)</label>
+              <input type="text" id="pf-price" inputmode="decimal" placeholder="ej. 12.99" required />
+            </div>
+            <div class="form-group">
+              <label for="pf-stock">Cantidad disponible (stock)</label>
+              <input type="text" id="pf-stock" inputmode="numeric" placeholder="Vacío = sin límite" />
+              <small>Si ponés un número, baja solo con cada venta y se marca "Agotado" al llegar a 0.</small>
+            </div>
+            <div class="form-group check-row">
+              <input type="checkbox" id="pf-active" checked />
+              <label for="pf-active">Mostrar este producto en la tienda</label>
+            </div>
+            <div class="form-group">
+              <label>Foto</label>
+              <div class="image-row">
+                <img id="pf-preview" class="product-thumb big" alt="" style="display: none" />
+                <div class="image-controls">
+                  <input type="file" id="pf-file" accept="image/jpeg,image/png,image/webp" />
+                  <button type="button" id="pf-remove-image" class="btn btn-danger" style="display: none">Quitar foto</button>
+                  <small>JPG, PNG o WebP. El tamaño se ajusta solo.</small>
+                </div>
+              </div>
+            </div>
+            <p id="product-msg" class="form-msg"></p>
+            <button type="submit" class="btn btn-primary" id="product-save-btn">Guardar producto</button>
           </form>
         </div>
       </div>

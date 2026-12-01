@@ -3,7 +3,10 @@
 
 // Configuración
 // La URL del backend viene de la variable VITE_API_URL (archivo .env.production / .env.development)
-const API_BASE_URL = (import.meta.env.VITE_API_URL || 'http://localhost:3001') + '/api';
+const API_ORIGIN = import.meta.env.VITE_API_URL || 'http://localhost:3001';
+const API_BASE_URL = API_ORIGIN + '/api';
+// Las fotos de la tienda (/images/...) viven en la tienda; las subidas desde el panel (/uploads/...) en el backend
+const STORE_URL = import.meta.env.VITE_STORE_URL || '';
 
 // Escapa texto para no ejecutar HTML/JS que venga de los clientes (evita XSS)
 function esc(value) {
@@ -862,38 +865,7 @@ function updatePaginationControls(pagination) {
 }
 
 // FUNCIONES DE PRODUCTOS Y CLIENTES
-async function loadProducts() {
-    try {
-        // 1. Obtener el token del localStorage
-        const token = localStorage.getItem('adminToken');
-        if (!token) {
-            console.error('No se encontró el token de autenticación. Redirigiendo...');
-            window.location.href = 'index.html';
-            return;
-        }
-
-        // 2. Hacer la petición con el encabezado de autorización
-        const response = await authFetch(`${API_BASE_URL}/admin/products`, {
-            headers: {
-                'Authorization': `Bearer ${token}` // <-- ¡ESTO ES LO QUE FALTA!
-            }
-        });
-
-        if (!response.ok) {
-            throw new Error('Error cargando productos');
-        }
-        
-        const products = await response.json();
-        renderProductsGrid(products);
-    } catch (error) {
-        console.error('Error:', error);
-        document.getElementById('products-grid').innerHTML = `
-            <div class="error-message">
-                Error cargando productos: ${error.message}
-            </div>
-        `;
-    }
-}
+// (loadProducts se define más abajo, junto a la gestión de productos)
 
 // Gestión de Clientes (CÓDIGO CORREGIDO)
 async function loadCustomers() {
@@ -929,40 +901,6 @@ async function loadCustomers() {
             </tr>
         `;
     }
-}
-
-function renderProductsGrid(products) {
-    const productsGrid = document.getElementById('products-grid');
-    
-    if (!products || products.length === 0) {
-        productsGrid.innerHTML = '<p class="no-data">No hay productos registrados</p>';
-        return;
-    }
-    
-    productsGrid.innerHTML = products.map(product => `
-        <div class="product-card">
-            <div class="product-header">
-                <h3>${esc(product.name)}</h3>
-                <span class="product-price">$${product.price}</span>
-            </div>
-            <div class="product-stats">
-                <div class="stat">
-                    <span class="stat-label">Stock:</span>
-                    <span class="stat-value">${product.stock}</span>
-                </div>
-                <div class="stat">
-                    <span class="stat-label">Vendidos:</span>
-                    <span class="stat-value highlight">${product.sold_count}</span>
-                </div>
-            </div>
-            <div class="product-footer">
-                <div class="progress-bar">
-                    <div class="progress-fill" style="width: ${(product.stock > 0 ? Math.min((product.sold_count / product.stock) * 100, 100) : 0)}%"></div>
-                </div>
-                <span class="sales-ratio">${(product.stock > 0 ? Math.round((product.sold_count / product.stock) * 100) : 0)}% vendido</span>
-            </div>
-        </div>
-    `).join('');
 }
 
 function viewCustomer(email) {
@@ -1150,6 +1088,217 @@ async function updateOrderStatus() {
 }
 
 // Event Listeners
+// ===== Gestión de productos =====
+let productsData = [];
+let editingProductId = null;
+let productImageUrl = '';
+
+function adminImg(url) {
+    const u = String(url || '');
+    if (u.startsWith('/uploads/')) return API_ORIGIN + u;
+    if (u.startsWith('/images/')) return STORE_URL + u;
+    return /^https:\/\//.test(u) ? u : '';
+}
+
+async function loadProducts() {
+    const body = document.getElementById('products-table-body');
+    try {
+        const response = await authFetch(`${API_BASE_URL}/products/admin/all`);
+        if (!response.ok) throw new Error('Error cargando productos');
+        productsData = await response.json();
+        renderProductsTable();
+    } catch (error) {
+        console.error('Error:', error);
+        body.innerHTML = `<tr><td colspan="7" class="error-message">Error cargando productos: ${esc(error.message)}</td></tr>`;
+    }
+}
+
+function renderProductsTable() {
+    const body = document.getElementById('products-table-body');
+    if (!productsData.length) {
+        body.innerHTML = '<tr><td colspan="7">Todavía no hay productos. Tocá "Nuevo producto" para agregar el primero.</td></tr>';
+        return;
+    }
+    body.innerHTML = productsData.map(p => {
+        const src = adminImg(p.image_url);
+        const stockText = p.stock === null ? 'Sin límite' : (p.stock <= 0 ? 'Agotado' : String(p.stock));
+        return `
+        <tr>
+            <td>${src ? `<img class="product-thumb" src="${esc(src)}" alt="" />` : '<div class="product-thumb empty">sin foto</div>'}</td>
+            <td><strong>${esc(p.name)}</strong></td>
+            <td>$${Number(p.price).toFixed(2)}</td>
+            <td>${esc(stockText)}</td>
+            <td>${esc(p.sold_count)}</td>
+            <td><span class="pay-badge pay-${p.active ? 'paid' : 'pending'}">${p.active ? 'Visible' : 'Oculto'}</span></td>
+            <td>
+                <div class="row-actions">
+                    <button class="btn btn-primary" data-action="edit" data-id="${esc(p.id)}">Editar</button>
+                    <button class="btn btn-primary" data-action="toggle" data-id="${esc(p.id)}">${p.active ? 'Ocultar' : 'Mostrar'}</button>
+                    <button class="btn btn-danger" data-action="delete" data-id="${esc(p.id)}">Eliminar</button>
+                </div>
+            </td>
+        </tr>`;
+    }).join('');
+}
+
+function setProductImage(url) {
+    productImageUrl = url || '';
+    const preview = document.getElementById('pf-preview');
+    const src = adminImg(productImageUrl);
+    preview.style.display = src ? 'block' : 'none';
+    if (src) preview.src = src;
+    document.getElementById('pf-remove-image').style.display = productImageUrl ? 'inline-block' : 'none';
+}
+
+function openProductModal(product) {
+    editingProductId = product ? product.id : null;
+    document.getElementById('product-modal-title').textContent = product ? 'Editar producto' : 'Nuevo producto';
+    document.getElementById('pf-name').value = product ? product.name : '';
+    document.getElementById('pf-description').value = product ? product.description : '';
+    document.getElementById('pf-price').value = product ? Number(product.price).toFixed(2) : '';
+    document.getElementById('pf-stock').value = product && product.stock !== null ? product.stock : '';
+    document.getElementById('pf-active').checked = product ? product.active : true;
+    document.getElementById('pf-file').value = '';
+    setProductImage(product ? product.image_url : '');
+    setMsg(document.getElementById('product-msg'), '', true);
+    document.getElementById('product-modal').classList.add('show');
+}
+
+function closeProductModal() {
+    document.getElementById('product-modal').classList.remove('show');
+}
+
+// Reduce la foto en el navegador (máximo 1000 px) para que suba rápido y pese poco
+function resizeImageToDataUrl(file, maxSide = 1000, quality = 0.85) {
+    return new Promise((resolve, reject) => {
+        const objectUrl = URL.createObjectURL(file);
+        const img = new Image();
+        img.onload = () => {
+            URL.revokeObjectURL(objectUrl);
+            const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+            const w = Math.max(1, Math.round(img.width * scale));
+            const h = Math.max(1, Math.round(img.height * scale));
+            const canvas = document.createElement('canvas');
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#ffffff'; // fondo blanco para fotos PNG con transparencia
+            ctx.fillRect(0, 0, w, h);
+            ctx.drawImage(img, 0, 0, w, h);
+            resolve(canvas.toDataURL('image/jpeg', quality));
+        };
+        img.onerror = () => {
+            URL.revokeObjectURL(objectUrl);
+            reject(new Error('No se pudo leer esa imagen.'));
+        };
+        img.src = objectUrl;
+    });
+}
+
+async function handleProductImageFile(e) {
+    const file = e.target.files && e.target.files[0];
+    const msg = document.getElementById('product-msg');
+    if (!file) return;
+    try {
+        setMsg(msg, 'Subiendo foto...', true);
+        const data = await resizeImageToDataUrl(file);
+        const response = await authFetch(`${API_BASE_URL}/products/admin/image`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ data })
+        });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(result.error || 'No se pudo subir la foto.');
+        setProductImage(result.url);
+        setMsg(msg, 'Foto lista. No olvides guardar el producto.', true);
+    } catch (error) {
+        setMsg(msg, error.message, false);
+    }
+}
+
+async function saveProduct(e) {
+    e.preventDefault();
+    const msg = document.getElementById('product-msg');
+    const btn = document.getElementById('product-save-btn');
+    const body = {
+        name: document.getElementById('pf-name').value,
+        description: document.getElementById('pf-description').value,
+        price: document.getElementById('pf-price').value,
+        stock: document.getElementById('pf-stock').value,
+        active: document.getElementById('pf-active').checked,
+        image_url: productImageUrl
+    };
+    btn.disabled = true;
+    try {
+        const url = editingProductId
+            ? `${API_BASE_URL}/products/admin/${editingProductId}`
+            : `${API_BASE_URL}/products/admin`;
+        const response = await authFetch(url, {
+            method: editingProductId ? 'PUT' : 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body)
+        });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(result.error || 'No se pudo guardar el producto.');
+        closeProductModal();
+        loadProducts();
+    } catch (error) {
+        setMsg(msg, error.message, false);
+    } finally {
+        btn.disabled = false;
+    }
+}
+
+async function handleProductAction(e) {
+    const btn = e.target.closest('button[data-action]');
+    if (!btn) return;
+    const product = productsData.find(p => String(p.id) === btn.dataset.id);
+    if (!product) return;
+
+    if (btn.dataset.action === 'edit') {
+        openProductModal(product);
+    } else if (btn.dataset.action === 'toggle') {
+        try {
+            const response = await authFetch(`${API_BASE_URL}/products/admin/${product.id}`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    name: product.name,
+                    description: product.description,
+                    price: product.price,
+                    stock: product.stock,
+                    active: !product.active,
+                    image_url: product.image_url
+                })
+            });
+            if (!response.ok) throw new Error();
+            loadProducts();
+        } catch (error) {
+            alert('No se pudo cambiar la visibilidad del producto.');
+        }
+    } else if (btn.dataset.action === 'delete') {
+        if (!confirm(`¿Eliminar "${product.name}"? Los pedidos que ya se hicieron no se borran.`)) return;
+        try {
+            const response = await authFetch(`${API_BASE_URL}/products/admin/${product.id}`, { method: 'DELETE' });
+            if (!response.ok) throw new Error();
+            loadProducts();
+        } catch (error) {
+            alert('No se pudo eliminar el producto.');
+        }
+    }
+}
+
+function setupProductListeners() {
+    const modal = document.getElementById('product-modal');
+    document.getElementById('new-product-btn').addEventListener('click', () => openProductModal(null));
+    document.getElementById('close-product').addEventListener('click', closeProductModal);
+    modal.addEventListener('click', (e) => { if (e.target === modal) closeProductModal(); });
+    document.getElementById('product-form').addEventListener('submit', saveProduct);
+    document.getElementById('pf-file').addEventListener('change', handleProductImageFile);
+    document.getElementById('pf-remove-image').addEventListener('click', () => setProductImage(''));
+    document.getElementById('products-table-body').addEventListener('click', handleProductAction);
+}
+
 // ===== Pago del pedido =====
 function renderPaymentSection(order) {
     const paid = order.payment_status === 'paid';
@@ -1290,6 +1439,7 @@ function setupSettingsListeners() {
 
 function setupEventListeners() {
     setupSettingsListeners();
+    setupProductListeners();
 
     // Toggle del tema
     themeToggle.addEventListener('click', toggleTheme);
