@@ -1363,6 +1363,10 @@ async function openSettings() {
         document.getElementById('set-sinpe-name').value = s.sinpe_name || '';
         document.getElementById('set-whatsapp').value = s.whatsapp || '';
         document.getElementById('set-crc-rate').value = s.crc_rate || '';
+        document.getElementById('set-legal-name').value = s.legal_name || '';
+        document.getElementById('set-legal-id').value = s.legal_id || '';
+        document.getElementById('set-address').value = s.address || '';
+        document.getElementById('set-public-email').value = s.public_email || '';
     } catch (error) {
         console.error('Error:', error);
         setMsg(msg, 'No se pudo cargar la configuración.', false);
@@ -1382,7 +1386,11 @@ async function saveSettings(e) {
                 sinpe_number: document.getElementById('set-sinpe-number').value,
                 sinpe_name: document.getElementById('set-sinpe-name').value,
                 whatsapp: document.getElementById('set-whatsapp').value,
-                crc_rate: document.getElementById('set-crc-rate').value
+                crc_rate: document.getElementById('set-crc-rate').value,
+                legal_name: document.getElementById('set-legal-name').value,
+                legal_id: document.getElementById('set-legal-id').value,
+                address: document.getElementById('set-address').value,
+                public_email: document.getElementById('set-public-email').value
             })
         });
         const data = await response.json().catch(() => ({}));
